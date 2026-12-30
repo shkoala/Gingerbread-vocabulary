@@ -1,0 +1,122 @@
+const assert=require("node:assert/strict"), fs=require("node:fs"), vm=require("node:vm");
+const logic=require("../logic.js");
+const {ALL,WORDS,ROOM_LAYOUT,roomOf,makeDeck,validateDeck,makeThiefRound,makeDeliveryRound,pick}=logic;
+for(const n of [13,21,31])for(let i=0;i<101;i++){const ids=pick(ALL,n);assert(validateDeck(makeDeck(ids),ids))}
+assert.equal(new Set(ROOM_LAYOUT.flat().map(x=>x.id)).size,31);
+for(let n=1;n<=31;n++)for(let i=0;i<15;i++){
+ const ids=pick(ALL,n),t=makeThiefRound(ids,i),d=makeDeliveryRound(ids,i);
+ assert(t.shown.every(x=>ids.includes(x)&&roomOf(x)===t.room));
+ assert(t.missing.every(x=>t.shown.includes(x)&&t.options.includes(x)));assert(t.missing.length>=1&&t.missing.length<=3);
+ assert(t.options.every(x=>ids.includes(x)));assert.equal(t.options.length,new Set(t.options).size);
+ assert(d.order.every(x=>ids.includes(x)&&d.stock.includes(x)));assert(d.stock.every(x=>ids.includes(x)));
+ assert(d.order.length>=1&&d.order.length<=4);
+}
+for(const word of WORDS)assert(fs.statSync(__dirname+"/../assets/"+word.replaceAll(" ","-")+".webp").size>1000);
+console.log("PASS: mathematics across 303 independently selected decks; all 31 sprites; 465 random thief and delivery cases.");
+
+// Lightweight DOM harness. Runs the actual event handlers and all game transitions.
+class Element{
+ constructor(tag){this.tagName=tag.toLowerCase();this.children=[];this.parentNode=null;this.dataset={};this.attributes={};this.disabled=false;this.hidden=false;this.checked=false;this.value="";this.className="";this._text="";this.style={setProperty(k,v){this[k]=v}};this.handlers={};this.classList={
+  contains:n=>this.className.split(/\s+/).includes(n),
+  add:n=>{if(!this.classList.contains(n))this.className=(this.className+" "+n).trim()},
+  remove:n=>{this.className=this.className.split(/\s+/).filter(x=>x!==n).join(" ")},
+  toggle:(n,on)=>{let v=on===undefined?!this.classList.contains(n):on;if(v)this.classList.add(n);else this.classList.remove(n);return v}
+ };}
+ set textContent(t){this._text=""+t;this.children=[];}
+ get textContent(){return this._text+this.children.map(c=>c.textContent).join("");}
+ append(...nodes){for(const node of nodes){if(typeof node==="string"){this._text+=node;continue;}node.parentNode=this;this.children.push(node);}}
+ prepend(node){node.parentNode=this;this.children.unshift(node);}
+ replaceChildren(...nodes){this.children=[];this._text="";this.append(...nodes);}
+ replaceWith(node){let p=this.parentNode;assert(p);p.children[p.children.indexOf(this)]=node;node.parentNode=p}
+ setAttribute(k,v){this.attributes[k]=""+v;}
+ getAttribute(k){return this.attributes[k]??null;}
+ addEventListener(type,fn){(this.handlers[type]??=[]).push(fn);}
+ click(){if(!this.disabled)for(let f of this.handlers.click??[])f({target:this})}
+ querySelectorAll(selector){let out=[];for(const c of this.children){if(matches(c,selector))out.push(c);out.push(...c.querySelectorAll(selector));}return out}
+ querySelector(q){return this.querySelectorAll(q)[0]??null}
+ focus(){}
+}
+function matches(node,selector){
+ if(selector.startsWith("."))return node.classList.contains(selector.slice(1));
+ if(selector.startsWith("#"))return node.id===selector.slice(1);
+ const a=selector.match(/^\[data-mode="(.*)"\]$/);if(a)return node.dataset.mode===a[1];
+ return node.tagName===selector;
+}
+const html=new Element("html"),body=new Element("body");html.append(body);
+const ids={};
+for(const id of ["picker","app","restart","vocab-grid","selected-count","show-words","picker-note","play","change-words","vocab-count","length","length-label","game-title","instruction","board","feedback","controls","counter","score","mistakes","progress","pickall","pick13","pick21","clear"]){
+ let p=new Element(["restart","play","change-words","pickall","pick13","pick21","clear"].includes(id)?"button":"div");p.id=id;ids[id]=p;body.append(p);
+}
+ids["length"].value="all";ids["show-words"].checked=true;
+let prog=new Element("div");prog.className="progress-track";body.append(prog);
+for(const mode of ["match","listen","thief","lens","delivery","detective","oven"]){const b=new Element("button");b.className="mode";b.dataset.mode=mode;body.append(b)}
+const document={getElementById:id=>ids[id],createElement:tag=>new Element(tag),querySelectorAll:s=>html.querySelectorAll(s),querySelector:s=>html.querySelector(s),body};
+let storage={};
+const context=vm.createContext({GameLogic:logic,document,window:{scrollTo(){}},localStorage:{getItem:k=>storage[k],setItem:(k,v)=>storage[k]=v},Image:class extends Element{constructor(){super("img")}},setTimeout:fn=>{fn();},console,Math});
+vm.runInContext(fs.readFileSync(__dirname+"/../game.js","utf8"),context);
+const ev=source=>vm.runInContext(source,context);const click=id=>ids[id].click();
+const clickMode=mode=>document.querySelector('[data-mode="'+mode+'"]').click();
+const getState=()=>ev("state");
+const findButton=(cls,id)=>ids.board.querySelectorAll("."+cls).find(el=>+el.dataset.id===id);
+const next=()=>ids.controls.querySelectorAll("button").find(b=>/Next round|See results/.test(b.textContent)).click();
+assert.equal(ids["selected-count"].textContent,"31/31 selected");
+click("pick13");assert.equal(ev("chosen.size"),13);click("play");assert.equal(getState().mode,"match");
+for(let i=0;i<12;i++){
+ let s=getState();
+ let targets=ids.board.querySelectorAll(".symbol");
+ assert.equal(targets.length,8);assert(targets.every(x=>ev("active").includes(+x.dataset.id)));
+ if(i===0){targets.find(x=>+x.dataset.id!==s.matchCommon).click();assert.equal(s.mistakes,1);}
+ findButton("symbol",s.matchCommon).click();assert.equal(ids.board.querySelectorAll(".good").length,2);next();
+}
+assert(getState().done);assert.match(ids.board.textContent,/Well done/);
+click("change-words");click("pick21");click("play");assert.equal(getState().mode,"match");assert.equal(ids.board.querySelectorAll(".symbol").length,10);
+click("change-words");click("pickall");click("play");assert.equal(ids.board.querySelectorAll(".symbol").length,12);
+click("change-words");ids["vocab-grid"].querySelectorAll(".vocab-tile")[0].click();click("play");assert.equal(ev("active.length"),30);assert(document.querySelector('[data-mode="match"]').disabled);assert.equal(getState().mode,"listen");
+for(const mode of ["listen","detective"]){
+ clickMode(mode);
+ for(let i=0;i<30;i++){
+  const s=getState(), target=s.target;
+  const objects=ids.board.querySelectorAll(".scene-object");
+  assert(objects.every(x=>ev("active").includes(+x.dataset.id)));
+  // Navigate to another available room and back; a different room must not reset the round.
+  const tabs=ids.board.querySelectorAll(".room-tab");
+  if(i===0&&tabs.length>1){let old=s.room;tabs.find(b=>!b.classList.contains("current")).click();assert.notEqual(s.room,old);ids.board.querySelectorAll(".room-tab").find(b=>b.textContent===logic.ROOM_NAMES[old]).click();assert.equal(s.room,old);}
+  findButton("scene-object",target).click();assert(s.locked);next();
+ }
+ assert(getState().done);
+}
+for(const mode of ["lens","oven"]){
+ clickMode(mode);
+ for(let i=0;i<30;i++){
+  const s=getState();assert(s.choices.every(x=>ev("active").includes(x)));
+  if(i===0){ids.controls.querySelector("button").click();assert.equal(s.hint,1)}
+  findButton("word-choice",s.target).click();assert(s.locked);next();
+ }assert(getState().done);
+}
+clickMode("thief");
+for(let i=0;i<6;i++){
+ const s=getState(),t=s.thief;ids.controls.querySelector("button").click();
+ assert.equal(s.phase,"find");
+ for(const id of t.missing){const b=findButton("small-picture",id);assert(b);b.click();}
+ assert(s.locked);assert.equal(s.restored.size,t.missing.length);next();
+}
+assert(getState().done);
+clickMode("delivery");
+for(let i=0;i<6;i++){
+ const s=getState(),d=s.delivery;assert(d.stock.every(x=>ev("active").includes(x)));
+ if(i===0){const hide=ids.board.querySelectorAll("button").find(b=>b.textContent==="Hide order");hide.click();assert(s.hideOrder);ids.board.querySelectorAll("button").find(b=>b.textContent==="Show order").click();assert(!s.hideOrder);}
+ for(const id of d.order)findButton("stock-item",id).click();
+ assert.equal(s.packed.length,d.order.length);ids.controls.querySelector("button").click();assert(s.locked);next();
+}
+assert(getState().done);
+click("change-words");click("clear");assert(ids.play.disabled);ids["vocab-grid"].querySelectorAll(".vocab-tile")[2].click();click("play");assert.equal(ev("active.length"),1);
+for(const mode of ["listen","thief","lens","delivery","detective","oven"]){
+ clickMode(mode);
+ assert(getState().total>0);
+ const s=getState();if(mode==="listen"||mode==="detective"){findButton("scene-object",2).click();}
+ else if(mode==="thief"){ids.controls.querySelector("button").click();findButton("small-picture",2).click();}
+ else if(mode==="delivery"){findButton("stock-item",2).click();ids.controls.querySelector("button").click();}
+ else findButton("word-choice",2).click();
+ assert(s.locked,"one picture "+mode);
+}
+console.log("PASS: interactive controller tests — selection, 13/21/31 match modes, arbitrary subset, all seven games, all 30 vocabulary rounds, room navigation, hints, order hiding, one-word selections, and restart." )

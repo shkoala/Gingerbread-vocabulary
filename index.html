@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#4a493c">
+<title>Gingerbread Games | ШКОАЛА</title>
+<link rel="icon" href="assets/tree.webp">
+<link rel="stylesheet" href="style.css">
+<script defer src="logic.js"></script>
+<script defer src="game.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="https://vk.ru/abc_shkoala" target="_blank" rel="noopener noreferrer">ШКОАЛА</a>
+    <div class="title-wrap"><h1>Gingerbread <em>Games</em></h1></div>
+    <button id="restart" class="top-action" type="button" aria-label="Restart current game" hidden>↻ Restart</button>
+  </div>
+</header>
+<main id="picker" class="picker">
+  <div class="picker-header">
+    <div><h2>Choose your vocabulary</h2><p>Select the pictures you want to practise in all seven games.</p></div>
+    <div class="picker-guide"><img src="assets/guide.webp" alt=""></div>
+  </div>
+  <div class="picker-bar">
+    <div class="preset-group" aria-label="Quick vocabulary selection">
+      <button id="pickall" class="preset">All 31</button>
+      <button id="pick13" class="preset">Random 13</button>
+      <button id="pick21" class="preset">Random 21</button>
+      <button id="clear" class="preset">Clear</button>
+    </div>
+    <span id="selected-count" class="selected-count" aria-live="polite"></span>
+    <label class="show-words"><input type="checkbox" id="show-words" checked> Show words</label>
+  </div>
+  <div id="vocab-grid" class="vocab-grid" aria-label="Vocabulary selection"></div>
+  <div class="picker-footer">
+    <div id="picker-note" class="picker-note" aria-live="polite"></div>
+    <button id="play" class="primary large-button">Let's play →</button>
+  </div>
+</main>
+<main id="app" class="layout" hidden>
+  <aside class="sidebar">
+    <div class="sidebar-heading"><h2>Choose a game</h2><button id="change-words" class="change-words">Change vocabulary <span id="vocab-count"></span></button></div>
+    <nav id="modes" aria-label="Game modes">
+      <button class="mode active" data-mode="match"><span>Find the Match</span><small>Spot the common picture</small></button>
+      <button class="mode" data-mode="listen"><span>Listen &amp; Find</span><small>Explore the house</small></button>
+      <button class="mode" data-mode="thief"><span>Gingerbread Thief</span><small>Find the missing things</small></button>
+      <button class="mode" data-mode="lens"><span>Magic Magnifying Glass</span><small>Guess the close-up</small></button>
+      <button class="mode" data-mode="delivery"><span>Gingerbread Delivery</span><small>Pack the order</small></button>
+      <button class="mode" data-mode="detective"><span>Gingerbread Detective</span><small>Solve the riddles</small></button>
+      <button class="mode" data-mode="oven"><span>Magic Oven</span><small>Guess the silhouette</small></button>
+    </nav>
+    <div class="side-note"><img src="assets/teddy-bear.webp" alt=""><p>Say the words out loud as you play!</p></div>
+  </aside>
+  <section class="game" aria-labelledby="game-title">
+    <div class="game-heading">
+      <div><h2 id="game-title"></h2><p id="instruction"></p></div>
+      <label id="length-label" class="length" hidden>Rounds <select id="length"><option value="10">10</option><option value="all" selected>All</option></select></label>
+    </div>
+    <div id="stats" class="stats" aria-label="Game progress">
+      <div class="stat"><span>Round</span><strong id="counter"></strong></div><div class="stat"><span>Score</span><strong id="score"></strong></div><div class="stat"><span>Mistakes</span><strong id="mistakes"></strong></div>
+      <div class="progress-track" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progress"></div></div>
+    </div>
+    <div id="board" class="board"></div>
+    <div id="feedback" aria-live="polite" class="feedback"></div>
+    <div id="controls" class="controls"></div>
+  </section>
+</main>
+<footer><span>English with a little magic</span><a href="https://vk.ru/abc_shkoala" target="_blank" rel="noopener noreferrer">vk.ru/abc_shkoala</a></footer>
+</body>
+</html>
