@@ -145,11 +145,11 @@ function renderMatch(){
  [l,r].forEach((list,side)=>{
   const card=make("div","cookie-card");card.setAttribute("aria-label",side===0?"First card":"Second card");
   const positions=[];
-  if(k===4){for(let i=0;i<4;i++){const a=(45+i*90)*Math.PI/180;positions.push({x:50+26*Math.cos(a),y:50+26*Math.sin(a),s:35});}}
-  else if(k===5){for(let i=0;i<5;i++){const a=(-90+i*72)*Math.PI/180;positions.push({x:50+30*Math.cos(a),y:50+30*Math.sin(a),s:31});}}
+  if(k===4){for(let i=0;i<4;i++){const a=(45+i*90)*Math.PI/180;positions.push({x:50+25.5*Math.cos(a),y:50+25.5*Math.sin(a),s:35});}}
+  else if(k===5){for(let i=0;i<5;i++){const a=(-90+i*72)*Math.PI/180;positions.push({x:50+28.5*Math.cos(a),y:50+28.5*Math.sin(a),s:31});}}
   else {
    positions.push({x:50,y:50,s:27});
-   for(let i=0;i<5;i++){const a=(-90+i*72)*Math.PI/180;positions.push({x:50+32*Math.cos(a),y:50+32*Math.sin(a),s:26});}
+   for(let i=0;i<5;i++){const a=(-90+i*72)*Math.PI/180;positions.push({x:50+31*Math.cos(a),y:50+31*Math.sin(a),s:26});}
   }
   shuffle(list).forEach((id,pos)=>{
    const b=btn("","symbol",()=>{
