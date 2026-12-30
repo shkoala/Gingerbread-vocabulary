@@ -99,7 +99,7 @@ function prepareRound(){
  else if(state.mode==="delivery"){state.delivery=makeDeliveryRound(active,state.index);state.packed=[];state.hideOrder=false;}
  else {
   state.target=state.order[state.index];
-  state.room=roomOf(state.target);
+  state.room=houseSide(state.target);
   if(["lens","oven"].includes(state.mode))state.choices=choices(state.target,active);
  }
 }
@@ -168,28 +168,60 @@ function renderMatch(){
  });
  board.append(grid);
 }
-function roomTabs(current,selected,change){
- const tabs=make("div","room-tabs");tabs.setAttribute("aria-label","Rooms");
- ROOM_NAMES.forEach((name,index)=>{
-  if(!selected.some(id=>roomOf(id)===index))return;
+// The illustrated house is always intact. Only lesson targets are selected;
+// the other squares give children meaningful visual distractors.
+const HOUSE_NAMES=["Outside","Inside"];
+const HOUSE_MAP=[
+ [[0,40.8,65.1],[1,32.8,61.7],[3,46.7,30.4],[4,54.2,17.8],[5,60.6,82.8],[6,80,51.9]],
+ [[2,40.8,93.3],[7,18.1,76.9],[8,3.9,71.4],[9,13.2,70.5],[10,50.3,60.6],[11,69,69.3],[12,75.4,89.3],
+  [13,23.1,62],[14,15.7,64.1],[15,35.3,11.5],[16,47.5,26.8],[17,69.8,15.3],[18,72.1,29.1],[19,28.8,27.4],
+  [20,38.5,29.3],[21,56.1,18.5],[22,57.7,29.5],[23,87.1,47.8],[24,93.5,44.9],[25,83,70.5],
+  [26,69,50.6],[27,92.6,60.6],[28,90,70.7],[29,22.5,89.9],[30,17.9,85.8]]
+];
+const houseSide=id=>HOUSE_MAP.findIndex(points=>points.some(([word])=>word===id));
+function roomTabs(current,change){
+ const tabs=make("div","room-tabs");tabs.setAttribute("aria-label","House views");
+ HOUSE_NAMES.forEach((name,index)=>{
   const b=btn(name,"room-tab"+(index===current?" current":""),()=>change(index));
   b.setAttribute("aria-pressed",String(index===current));tabs.append(b);
  });
  return tabs;
 }
-function scene(room,ids,onClick=null,marked=[]){
- const stage=make("div","scene"+(room===0?" outdoor":" interior"));
- stage.setAttribute("aria-label",ROOM_NAMES[room]);
- const locations=ROOM_LAYOUT[room].filter(item=>ids.includes(item.id));
- locations.forEach(item=>{
-  const b=btn("","scene-object"+(marked.includes(item.id)?" good":""),()=>{if(onClick)onClick(item.id,b)});
-  b.dataset.id=item.id;b.setAttribute("aria-label","Picture "+(locations.indexOf(item)+1));
-  b.style.setProperty("--x",item.x+"%");b.style.setProperty("--y",item.y+"%");b.style.setProperty("--w",item.w+"%");b.style.setProperty("--h",item.h+"%");b.style.zIndex=item.z;
-  if(!onClick)b.disabled=true;
-  b.append(image(item.id));stage.append(b);
+function houseScene(side,onClick){
+ const stage=make("div","scene house-scene");
+ stage.setAttribute("aria-label",HOUSE_NAMES[side]+" of the gingerbread house");
+ stage.append(graphic(side===0?"house-outside.webp":"house-inside.webp","house-picture"));
+ HOUSE_MAP[side].forEach(([id,x,y],index)=>{
+  const b=btn("","house-marker",()=>onClick(id,b));
+  b.dataset.id=id;b.setAttribute("aria-label","Picture "+(index+1));
+  b.style.setProperty("--x",x+"%");b.style.setProperty("--y",y+"%");
+  stage.append(b);
  });
- if(!locations.length)stage.append(make("p","empty-room","No selected objects in this room."));
  return stage;
+}
+// Two fixed shelves with balanced rows. All pictures have the same maximum
+// bounds, and removing an item never changes the remaining positions.
+function shelfRows(stage,items){
+ const split=Math.ceil(items.length/2);
+ [items.slice(0,split),items.slice(split)].forEach((list,index)=>{
+  const row=make("div","shelf-row shelf-row-"+index);
+  row.style.setProperty("--cols",Math.max(1,list.length));
+  row.append(...list);stage.append(row);
+ });
+ return stage;
+}
+function thiefShelf(t,remember=false){
+ const stage=make("div","scene shelf-stage thief-shelf");
+ const slots=t.shown.map(id=>{
+  const restored=state.restored.has(id);
+  const missing=!remember&&t.missing.includes(id)&&!restored;
+  const slot=make("div","shelf-slot"+(missing?" empty-slot":"")+(restored?" restored-slot":""));
+  slot.dataset.id=id;
+  if(!missing)slot.append(image(id));
+  else slot.setAttribute("aria-label","Empty shelf space");
+  return slot;
+ });
+ return shelfRows(stage,slots);
 }
 function renderExplorer(){
  const id=state.target,task=make("div","explorer-task");
@@ -202,23 +234,23 @@ function renderExplorer(){
  }
  function switchRoom(room){
   if(state.locked)return;state.room=room;
-  board.querySelector(".scene").replaceWith(scene(room,active,check));
-  board.querySelector(".room-tabs").replaceWith(roomTabs(room,active,switchRoom));
+  board.querySelector(".scene").replaceWith(houseScene(room,check));
+  board.querySelector(".room-tabs").replaceWith(roomTabs(room,switchRoom));
  }
- board.append(task,roomTabs(state.room,active,switchRoom));
+ board.append(task,roomTabs(state.room,switchRoom));
  function check(candidate,b){
   if(state.locked)return;
   if(candidate===id){b.classList.add("good");completeRound(state.mode==="detective"?"Case solved!":"You found it!",id);}
   else markBad(b);
  }
- board.append(scene(state.room,active,check));
+ board.append(houseScene(state.room,check));
 }
 function renderThief(){
  const t=state.thief;
  const heading=make("div","story-prompt");
  if(state.phase==="memorise"){
   heading.textContent="Remember these pictures. Click Ready when you have looked carefully.";
-  board.append(heading,scene(t.room,t.shown));
+  board.append(heading,thiefShelf(t,true));
   controls.append(btn("I'm ready!","primary",()=>{
    if(state.phase!=="memorise")return;state.phase="dark";
    const stage=board.querySelector(".scene");const cover=make("div","blackout");
@@ -229,8 +261,7 @@ function renderThief(){
  }else if(state.phase==="find"){
   const remaining=t.missing.filter(id=>!state.restored.has(id));
   heading.textContent="The lights are back! Find "+remaining.length+" missing "+(remaining.length===1?"object.":"objects.");
-  const visible=t.shown.filter(id=>!t.missing.includes(id)||state.restored.has(id));
-  const stage=scene(t.room,visible,null,[...state.restored]);
+  const stage=thiefShelf(t);
   board.append(heading,stage);
   const tray=make("div","thief-tray");
   t.options.forEach(id=>{
@@ -238,8 +269,7 @@ function renderThief(){
     if(state.locked)return;
     if(!t.missing.includes(id)||state.restored.has(id)){markBad(b,"That wasn't stolen. Try another picture.");return;}
     state.restored.add(id);b.classList.add("good");b.disabled=true;
-    const visible=t.shown.filter(c=>!t.missing.includes(c)||state.restored.has(c));
-    board.querySelector(".scene").replaceWith(scene(t.room,visible,null,[...state.restored]));
+    board.querySelector(".scene").replaceWith(thiefShelf(t));
     const count=t.missing.length-state.restored.size;
     heading.textContent=count?"Find "+count+" more.":"Everything is back!";
     if(count===0)completeRound("Wonderful! You found every missing object.");
@@ -263,8 +293,8 @@ function wordChoices(correct,after){
  });return grid;
 }
 function renderLens(){
- const id=state.target,visual=make("div","lens-visual"),frame=make("div","lens-frame"),inner=make("div","lens-inner"),pic=image(id,"lens-picture");
- frame.append(inner);inner.append(pic);visual.append(frame,make("div","lens-handle"));
+ const id=state.target,visual=make("div","lens-visual"),frame=make("div","lens-art"),inner=make("div","lens-inner"),pic=image(id,"lens-picture");
+ frame.append(graphic("magnifier.webp","lens-art-img"),inner);inner.append(pic);visual.append(frame);
  const setZoom=()=>{pic.style.transform="scale("+[4.2,2.4,1.4][Math.min(2,state.hint)]+")"};
  setZoom();
  const hint=btn("Zoom out","secondary",()=>{
@@ -305,7 +335,7 @@ function renderDelivery(){
  }
  crate.append(slots);
  area.append(orderCard,crate);
- const stock=make("div","stock-tray");
+ const stock=make("div","shelf-stage stock-tray"),stockItems=[];
  d.stock.forEach(id=>{
   const b=btn("","stock-item",()=>{
    if(state.locked||state.packed.length>=d.order.length||state.packed.includes(id))return;
@@ -314,8 +344,9 @@ function renderDelivery(){
   b.dataset.id=id;b.setAttribute("aria-label","Stock picture "+(d.stock.indexOf(id)+1));b.append(image(id));
   if(state.packed.includes(id)){b.disabled=true;b.classList.add("packed");}
   else if(state.packed.length>=d.order.length)b.disabled=true;
-  stock.append(b);
+  stockItems.push(b);
  });
+ shelfRows(stock,stockItems);
  board.append(area,make("h3","stock-heading","Choose from the gingerbread shop"),stock);
  const send=btn("Send parcel","primary",()=>{
   if(state.locked)return;

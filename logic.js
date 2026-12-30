@@ -96,14 +96,10 @@
  }
  function choices(target,ids,max=4){return shuffle([target,...pick(ids.filter(x=>x!==target),max-1)]);}
  function makeThiefRound(ids,index){
-  const rooms=ROOM_LAYOUT.map((_,r)=>ids.filter(id=>roomOf(id)===r)).filter(a=>a.length);
-  const max=Math.max(...rooms.map(a=>a.length));
-  const usable=rooms.filter(a=>a.length>=Math.min(3,max));
-  const group=pick(usable,1)[0],room=roomOf(group[0]);
-  const shown=pick(group,Math.min(8,group.length));
+  const shown=pick(ids,Math.min(8,ids.length));
   const missing=pick(shown,Math.min(shown.length,1+Math.floor(index/2),3));
   const distract=pick(ids.filter(id=>!missing.includes(id)),Math.max(3,5-missing.length));
-  return {room,shown,missing,options:shuffle([...missing,...distract])};
+  return {shown,missing,options:shuffle([...missing,...distract])};
  }
  function makeDeliveryRound(ids,index){
   const order=pick(ids,Math.min(ids.length,2+Math.floor(index/2),4));
