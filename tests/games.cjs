@@ -98,22 +98,54 @@ for(let i=0;i<10;i++){let s=getState();assert(!tenTargets.has(s.matchCommon));te
 assert(getState().done);assert.equal(tenTargets.size,10);
 ids["length"].value="all";
 click("change-words");ids["vocab-grid"].querySelectorAll(".vocab-tile")[0].click();click("play");assert.equal(ev("active.length"),30);assert(document.querySelector('[data-mode="match"]').disabled);assert.equal(getState().mode,"listen");
+const chooseZone=room=>ids.board.querySelectorAll(".room-tab").find(b=>b.textContent===ev("HOUSE_NAMES")[room]).click();
+const assertTargetInZone=()=>{
+ const s=getState();assert(s.total>0);assert(ev("active").includes(s.target));
+ assert.equal(ev("houseSide(state.target)"),s.room);
+ const objects=ids.board.querySelectorAll(".house-marker");
+ assert.equal(objects.length,s.room===0?6:25);
+ assert(objects.every(x=>ALL.includes(+x.dataset.id)));
+ assert(findButton("house-marker",s.target));
+ return s;
+};
 for(const mode of ["listen","detective"]){
- clickMode(mode);
- for(let i=0;i<30;i++){
-  const s=getState(), target=s.target;
-  const objects=ids.board.querySelectorAll(".house-marker");
-  assert(objects.every(x=>ALL.includes(+x.dataset.id)));
-  assert(ev("active").includes(target));
-  assert.equal(objects.length,s.room===0?6:25);
-  if(mode==="listen"){ids.board.querySelector(".speak").click();assert.equal(spoken.at(-1),WORDS[target]);}
-  // Navigate to another available room and back; a different room must not reset the round.
-  const tabs=ids.board.querySelectorAll(".room-tab");
-  if(i===0&&tabs.length>1){let old=s.room;tabs.find(b=>!b.classList.contains("current")).click();assert.notEqual(s.room,old);ids.board.querySelectorAll(".room-tab").find(b=>b.textContent===ev("HOUSE_NAMES")[old]).click();assert.equal(s.room,old);}
-  findButton("house-marker",target).click();assert(s.locked);next();
+ clickMode(mode);chooseZone(0);let outside=assertTargetInZone();
+ const originalTarget=outside.target;
+ const firstClue=mode==="detective"?ids.board.querySelector(".clue-text").textContent:WORDS[originalTarget];
+ if(mode==="listen")ids.board.querySelectorAll("button").find(b=>b.textContent==="Show word").click();
+ assert.equal(ids.board.querySelector(".clue-text").textContent,firstClue);
+ // Switching before answering changes the question and clears the revealed hint.
+ chooseZone(1);const inside=assertTargetInZone();assert.notEqual(inside.target,originalTarget);
+ assert.equal(inside.score,0);assert.equal(inside.mistakes,0);
+ ids.board.querySelector(".speak").click();assert.equal(spoken.at(-1),mode==="listen"?WORDS[inside.target]:logic.CLUES[inside.target]);
+ if(mode==="listen"){assert(ids.board.querySelectorAll("button").some(b=>b.textContent==="Show word"));assert.equal(ids.board.querySelector(".clue-text"),null);}
+ else assert.equal(ids.board.querySelector(".clue-text").textContent,logic.CLUES[inside.target]);
+ // Answer inside first, then leave while the round is locked. It must remain possible.
+ const firstInside=inside.target;
+ findButton("house-marker",firstInside).click();assert(inside.locked);assert.equal(inside.score,1);
+ assert(ids.board.querySelectorAll(".room-tab").every(b=>!b.disabled));
+ chooseZone(0);assert.equal(getState(),outside);assert.equal(outside.target,originalTarget);assert.equal(outside.score,0);
+ chooseZone(1);assert.equal(getState(),inside);assert.equal(inside.score,1);assert.equal(inside.index,1);assert.notEqual(inside.target,firstInside);assert(!inside.locked);
+ // Complete each zone independently. Their targets together cover all selected words.
+ const seen=new Set([firstInside]);
+ for(const room of [1,0]){
+  chooseZone(room);
+  while(!getState().done){
+   const s=assertTargetInZone();assert(!seen.has(s.target));seen.add(s.target);
+   ids.board.querySelector(".speak").click();assert.equal(spoken.at(-1),mode==="listen"?WORDS[s.target]:logic.CLUES[s.target]);
+   findButton("house-marker",s.target).click();assert(s.locked);next();
+  }
+  assert.equal(getState().score,getState().total);
+  assert(ids.board.querySelectorAll(".room-tab").every(b=>!b.disabled));
  }
- assert(getState().done);
+ assert.equal(seen.size,30);
+ // Replaying the finished area leaves the other area's result intact.
+ ids.controls.querySelectorAll("button").find(b=>b.textContent==="Play again").click();
+ assert.equal(getState().score,0);assert(!getState().done);chooseZone(1);assert(getState().done);assert.equal(getState().score,getState().total);
 }
+// A ten-round limit is independent per zone. Outside has fewer than ten words.
+ids["length"].value="10";clickMode("listen");chooseZone(0);assert.equal(getState().total,5);chooseZone(1);assert.equal(getState().total,10);
+ids["length"].value="all";
 for(const mode of ["lens","oven"]){
  clickMode(mode);
  for(let i=0;i<30;i++){
@@ -145,7 +177,11 @@ click("change-words");click("clear");assert(ids.play.disabled);ids["vocab-grid"]
 for(const mode of ["listen","thief","lens","delivery","detective","oven"]){
  clickMode(mode);
  assert(getState().total>0);
- const s=getState();if(mode==="listen"||mode==="detective"){findButton("house-marker",2).click();}
+ const s=getState();if(mode==="listen"||mode==="detective"){
+  assert.equal(s.room,1);chooseZone(0);assert.equal(getState().total,0);assert.equal(ids.board.querySelectorAll(".house-marker").length,0);assert.match(ids.board.textContent,/No selected words/);
+  chooseZone(1);assert.equal(getState(),s);assert.equal(s.target,2);findButton("house-marker",2).click();
+  chooseZone(0);chooseZone(1);assert(s.done);assert.equal(s.score,1);
+ }
  else if(mode==="thief"){ids.controls.querySelector("button").click();findButton("small-picture",2).click();}
  else if(mode==="delivery"){findButton("stock-item",2).click();ids.controls.querySelector("button").click();}
  else findButton("word-choice",2).click();
@@ -153,4 +189,4 @@ for(const mode of ["listen","thief","lens","delivery","detective","oven"]){
 }
 assert.equal(new Set(ev("HOUSE_MAP.flat().map(p=>p[0])")).size,31);
 for(const file of ["house-outside.webp","house-inside.webp","magnifier.webp"])assert(fs.statSync(__dirname+"/../assets/"+file).size>1000);
-console.log("PASS: interactive controller tests — selection, 13/21/31 match modes, arbitrary subset, all seven games, all 30 vocabulary rounds, room navigation, hints, order hiding, one-word selections, and restart." )
+console.log("PASS: interactive controller tests — selection, 13/21/31 match modes, arbitrary subset, all seven games, all 30 vocabulary rounds, independent room queues, switching before and after answers, empty zones, hints, order hiding, one-word selections, and restart." )

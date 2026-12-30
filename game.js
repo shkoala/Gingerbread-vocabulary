@@ -13,6 +13,8 @@ const CONFIG={
  oven:["The Magic Oven","Guess which cookie is baking. Then watch the icing appear!"]
 };
 let chosen=new Set(ALL),active=[...ALL],state={},generation=0,previousMode="match";
+let explorerSessions=[],preferredSide=0;
+const isExplorer=mode=>mode==="listen"||mode==="detective";
 try{const stored=JSON.parse(localStorage.getItem("gingerbread-vocabulary-selection"));if(Array.isArray(stored)&&stored.length&&stored.every(x=>Number.isInteger(x)&&ALL.includes(x)))chosen=new Set(stored);}catch{}
 const make=(tag,cls,txt)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(txt!==undefined)el.textContent=txt;return el;};
 function image(id,cls){const im=make("img",cls);im.src=asset(id);im.alt="";im.draggable=false;return im;}
@@ -79,12 +81,22 @@ function totalFor(mode){
  const max=active.length;
  return $("length").value==="all"?max:Math.min(10,max);
 }
+function newZoneSession(mode,room){
+ const order=shuffle(active.filter(id=>houseSide(id)===room));
+ const total=$("length").value==="all"?order.length:Math.min(10,order.length);
+ return {mode,room,order:order.slice(0,total),total,index:0,score:0,mistakes:0,locked:false,done:false};
+}
 function start(mode=previousMode){
  if(mode==="match"&&!supported(active.length)){mode="listen";}
  generation++;if("speechSynthesis" in window)speechSynthesis.cancel();
  previousMode=mode;
  state={mode,index:0,score:0,mistakes:0,total:totalFor(mode),locked:false,done:false};
- if(mode==="match")state.matchRounds=makeMatchRounds(active);
+ if(isExplorer(mode)){
+  explorerSessions=HOUSE_NAMES.map((_,room)=>newZoneSession(mode,room));
+  state=explorerSessions[preferredSide].total?explorerSessions[preferredSide]:explorerSessions.find(zone=>zone.total);
+  preferredSide=state.room;
+ }
+ else if(mode==="match")state.matchRounds=makeMatchRounds(active);
  else if(mode==="thief"||mode==="delivery"){}
  else state.order=shuffle(active);
  document.querySelectorAll(".mode").forEach(b=>{b.classList.toggle("active",b.dataset.mode===mode);b.setAttribute("aria-pressed",String(b.dataset.mode===mode));});
@@ -99,7 +111,6 @@ function prepareRound(){
  else if(state.mode==="delivery"){state.delivery=makeDeliveryRound(active,state.index);state.packed=[];state.hideOrder=false;}
  else {
   state.target=state.order[state.index];
-  state.room=houseSide(state.target);
   if(["lens","oven"].includes(state.mode))state.choices=choices(state.target,active);
  }
 }
@@ -112,19 +123,22 @@ function updateStats(){
 }
 function render(){
  board.replaceChildren();controls.replaceChildren();setFeedback("");updateStats();
+ if(isExplorer(state.mode)){renderExplorer();return;}
  if(state.done){renderComplete();return;}
  if(state.mode==="match")renderMatch();
- else if(state.mode==="listen"||state.mode==="detective")renderExplorer();
  else if(state.mode==="thief")renderThief();
  else if(state.mode==="lens")renderLens();
  else if(state.mode==="delivery")renderDelivery();
  else if(state.mode==="oven")renderOven();
 }
+function advanceRound(){
+ if(state.index+1>=state.total){state.done=true;return;}
+ state.index++;prepareRound();
+}
 function next(){
- if(!state.locked)return;
+ if(!state.locked||state.done)return;
  generation++;
- if(state.index+1>=state.total){state.done=true;render();return;}
- state.index++;prepareRound();render();
+ advanceRound();render();
 }
 function markBad(el,message="Not quite. Try again!"){
  if(state.locked)return;state.mistakes++;updateStats();
@@ -134,7 +148,7 @@ function markBad(el,message="Not quite. Try again!"){
 function completeRound(message,id=null){
  if(state.locked)return;
  state.locked=true;state.score++;updateStats();
- board.querySelectorAll("button").forEach(b=>{if(!b.classList.contains("speak"))b.disabled=true;});
+ board.querySelectorAll("button").forEach(b=>{if(!b.classList.contains("speak")&&!b.classList.contains("room-tab"))b.disabled=true;});
  setFeedback(message,"good");
  if(id!==null)feedback.append(make("strong","",WORDS[id]),listenButton(WORDS[id],"Say"));
  controls.replaceChildren(btn(state.index+1===state.total?"See results":"Next round →","primary",next));
@@ -191,7 +205,7 @@ function houseScene(side,onClick){
  const stage=make("div","scene house-scene");
  stage.setAttribute("aria-label",HOUSE_NAMES[side]+" of the gingerbread house");
  stage.append(graphic(side===0?"house-outside.webp":"house-inside.webp","house-picture"));
- HOUSE_MAP[side].forEach(([id,x,y],index)=>{
+ if(onClick)HOUSE_MAP[side].forEach(([id,x,y],index)=>{
   const b=btn("","house-marker",()=>onClick(id,b));
   b.dataset.id=id;b.setAttribute("aria-label","Picture "+(index+1));
   b.style.setProperty("--x",x+"%");b.style.setProperty("--y",y+"%");
@@ -223,8 +237,37 @@ function thiefShelf(t,remember=false){
  });
  return shelfRows(stage,slots);
 }
+// Each house view has its own shuffled question list and score. Changing
+// the view also changes the target, rather than asking about hidden objects.
+function switchRoom(room){
+ if(room===state.room)return;
+ generation++;if("speechSynthesis" in window)speechSynthesis.cancel();
+ // If an answer was accepted, save its score and advance before leaving.
+ if(state.locked&&!state.done)advanceRound();
+ state=explorerSessions[room];preferredSide=room;
+ if(state.total&&!state.done)prepareRound();
+ render();
+}
+function restartZone(){
+ const {mode,room}=state;
+ generation++;if("speechSynthesis" in window)speechSynthesis.cancel();
+ state=explorerSessions[room]=newZoneSession(mode,room);
+ if(state.total)prepareRound();render();
+}
 function renderExplorer(){
  const id=state.target,task=make("div","explorer-task");
+ const tabs=roomTabs(state.room,switchRoom);
+ if(!state.total||state.done){
+  const area=HOUSE_NAMES[state.room];
+  task.append(make("span","clue-text",state.done?"Well done! "+area+" completed.":"No selected words for "+area+"."));
+  board.append(task,tabs,houseScene(state.room));
+  if(state.done){
+   setFeedback(state.score+" rounds completed · "+state.mistakes+" mistakes","good");
+   controls.append(btn("Play again","primary",restartZone));
+  }else setFeedback("Choose the other area or change vocabulary.");
+  controls.append(btn("Change vocabulary","secondary",openPicker));
+  return;
+ }
  if(state.mode==="listen"){
   task.append(listenButton(WORDS[id],"Listen",true,()=>{setFeedback("Audio unavailable. Use Show word.","bad")}));
   const hint=btn("Show word","secondary",()=>hint.replaceWith(make("strong","clue-text",WORDS[id])));
@@ -232,12 +275,7 @@ function renderExplorer(){
  }else {
   task.append(make("span","clue-text",CLUES[id]),listenButton(CLUES[id],"Listen"));
  }
- function switchRoom(room){
-  if(state.locked)return;state.room=room;
-  board.querySelector(".scene").replaceWith(houseScene(room,check));
-  board.querySelector(".room-tabs").replaceWith(roomTabs(room,switchRoom));
- }
- board.append(task,roomTabs(state.room,switchRoom));
+ board.append(task,tabs);
  function check(candidate,b){
   if(state.locked)return;
   if(candidate===id){b.classList.add("good");completeRound(state.mode==="detective"?"Case solved!":"You found it!",id);}
