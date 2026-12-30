@@ -1,5 +1,5 @@
 "use strict";
-const {WORDS,CLUES,ROOM_NAMES,ROOM_LAYOUT,ALL,roomOf,shuffle,pick,arrayEq,supported,makeDeck,choices,makeThiefRound,makeDeliveryRound}=GameLogic;
+const {WORDS,CLUES,ROOM_NAMES,ROOM_LAYOUT,ALL,roomOf,shuffle,pick,arrayEq,supported,makeMatchRounds,choices,makeThiefRound,makeDeliveryRound}=GameLogic;
 const asset = id => "assets/" + WORDS[id].replaceAll(" ","-") + ".webp";
 const $=id=>document.getElementById(id);
 const board=$("board"),feedback=$("feedback"),controls=$("controls");
@@ -76,7 +76,7 @@ function launch(){
 }
 function totalFor(mode){
  if(mode==="thief"||mode==="delivery")return 6;
- const max=mode==="match"?active.length-1:active.length;
+ const max=active.length;
  return $("length").value==="all"?max:Math.min(10,max);
 }
 function start(mode=previousMode){
@@ -84,7 +84,7 @@ function start(mode=previousMode){
  generation++;if("speechSynthesis" in window)speechSynthesis.cancel();
  previousMode=mode;
  state={mode,index:0,score:0,mistakes:0,total:totalFor(mode),locked:false,done:false};
- if(mode==="match")state.cards=makeDeck(active);
+ if(mode==="match")state.matchRounds=makeMatchRounds(active);
  else if(mode==="thief"||mode==="delivery"){}
  else state.order=shuffle(active);
  document.querySelectorAll(".mode").forEach(b=>{b.classList.toggle("active",b.dataset.mode===mode);b.setAttribute("aria-pressed",String(b.dataset.mode===mode));});
@@ -94,7 +94,7 @@ function start(mode=previousMode){
 }
 function prepareRound(){
  state.locked=false;state.done=false;state.phase=null;state.hint=0;
- if(state.mode==="match"){state.matchCommon=state.cards[state.index].find(id=>state.cards[state.index+1].includes(id));}
+ if(state.mode==="match"){state.matchCommon=state.matchRounds[state.index].target;}
  else if(state.mode==="thief"){state.thief=makeThiefRound(active,state.index);state.phase="memorise";state.restored=new Set();}
  else if(state.mode==="delivery"){state.delivery=makeDeliveryRound(active,state.index);state.packed=[];state.hideOrder=false;}
  else {
@@ -140,7 +140,7 @@ function completeRound(message,id=null){
  controls.replaceChildren(btn(state.index+1===state.total?"See results":"Next round →","primary",next));
 }
 function renderMatch(){
- const [l,r]=[state.cards[state.index],state.cards[state.index+1]];
+ const [l,r]=state.matchRounds[state.index].cards;
  const k=l.length,grid=make("div","match-board");
  [l,r].forEach((list,side)=>{
   const card=make("div","cookie-card");card.setAttribute("aria-label",side===0?"First card":"Second card");

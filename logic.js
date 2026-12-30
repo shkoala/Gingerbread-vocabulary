@@ -78,6 +78,22 @@
   for(const id of ids)if(deck.filter(l=>l.includes(id)).length!==k)throw Error("Invalid picture frequency");
   return true;
  }
+ // Each round gets a different target word. Every pair still comes from
+ // the mathematically valid deck; once a target is used it cannot recur.
+ // Avoid both cards from the previous round and balance card usage.
+ function makeMatchRounds(ids){
+  const deck=makeDeck(ids),usage=deck.map(()=>0);
+  let previous=[];
+  return shuffle(ids).map(target=>{
+   const eligible=shuffle(deck.map((card,index)=>({card,index})).filter(({card,index})=>card.includes(target)&&!previous.includes(index)));
+   eligible.sort((a,b)=>usage[a.index]-usage[b.index]);
+   const pair=eligible.slice(0,2);
+   if(pair.length!==2)throw Error("Not enough cards for target");
+   previous=pair.map(({index})=>index);
+   previous.forEach(index=>usage[index]++);
+   return {target,cards:pair.map(({card})=>shuffle(card))};
+  });
+ }
  function choices(target,ids,max=4){return shuffle([target,...pick(ids.filter(x=>x!==target),max-1)]);}
  function makeThiefRound(ids,index){
   const rooms=ROOM_LAYOUT.map((_,r)=>ids.filter(id=>roomOf(id)===r)).filter(a=>a.length);
@@ -94,5 +110,5 @@
   const stock=shuffle([...order,...pick(ids.filter(id=>!order.includes(id)),Math.max(0,Math.min(ids.length,10)-order.length))]);
   return {order,stock};
  }
- return {WORDS,CLUES,ROOM_NAMES,ROOM_LAYOUT,ALL,roomOf,shuffle,pick,arrayEq,supported,makeDeck,validateDeck,choices,makeThiefRound,makeDeliveryRound};
+ return {WORDS,CLUES,ROOM_NAMES,ROOM_LAYOUT,ALL,roomOf,shuffle,pick,arrayEq,supported,makeDeck,validateDeck,makeMatchRounds,choices,makeThiefRound,makeDeliveryRound};
 });

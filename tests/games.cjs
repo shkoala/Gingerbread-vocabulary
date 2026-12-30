@@ -1,7 +1,23 @@
 const assert=require("node:assert/strict"), fs=require("node:fs"), vm=require("node:vm");
 const logic=require("../logic.js");
-const {ALL,WORDS,ROOM_LAYOUT,roomOf,makeDeck,validateDeck,makeThiefRound,makeDeliveryRound,pick}=logic;
+const {ALL,WORDS,ROOM_LAYOUT,roomOf,makeDeck,validateDeck,makeMatchRounds,makeThiefRound,makeDeliveryRound,pick}=logic;
 for(const n of [13,21,31])for(let i=0;i<101;i++){const ids=pick(ALL,n);assert(validateDeck(makeDeck(ids),ids))}
+// Both full-length and 10-round sessions cover distinct target words.
+for(const n of [13,21,31])for(let i=0;i<500;i++){
+ const ids=pick(ALL,n),rounds=makeMatchRounds(ids);
+ assert.equal(rounds.length,n);
+ assert.equal(new Set(rounds.map(r=>r.target)).size,n);
+ assert.equal(new Set(rounds.slice(0,10).map(r=>r.target)).size,10);
+ for(let j=0;j<rounds.length;j++){
+  const {target,cards:[a,b]}=rounds[j];
+  assert(ids.includes(target));
+  assert.deepEqual(a.filter(x=>b.includes(x)),[target]);
+  assert.equal(a.length,({13:4,21:5,31:6}[n]));
+  assert.equal(b.length,a.length);
+  if(j>0)for(const card of [a,b])for(const old of rounds[j-1].cards)assert(!card.every(id=>old.includes(id)));
+ }
+}
+console.log("PASS: 1,500 complete sessions — unique target in every round, including every 10-round prefix; adjacent cards differ.");
 assert.equal(new Set(ROOM_LAYOUT.flat().map(x=>x.id)).size,31);
 for(let n=1;n<=31;n++)for(let i=0;i<15;i++){
  const ids=pick(ALL,n),t=makeThiefRound(ids,i),d=makeDeliveryRound(ids,i);
@@ -61,8 +77,10 @@ const findButton=(cls,id)=>ids.board.querySelectorAll("."+cls).find(el=>+el.data
 const next=()=>ids.controls.querySelectorAll("button").find(b=>/Next round|See results/.test(b.textContent)).click();
 assert.equal(ids["selected-count"].textContent,"31/31 selected");
 click("pick13");assert.equal(ev("chosen.size"),13);click("play");assert.equal(getState().mode,"match");
-for(let i=0;i<12;i++){
+const targetsSeen=new Set();
+for(let i=0;i<13;i++){
  let s=getState();
+ assert(!targetsSeen.has(s.matchCommon));targetsSeen.add(s.matchCommon);
  let targets=ids.board.querySelectorAll(".symbol");
  assert.equal(targets.length,8);assert(targets.every(x=>ev("active").includes(+x.dataset.id)));
  if(i===0){targets.find(x=>+x.dataset.id!==s.matchCommon).click();assert.equal(s.mistakes,1);}
@@ -71,6 +89,12 @@ for(let i=0;i<12;i++){
 assert(getState().done);assert.match(ids.board.textContent,/Well done/);
 click("change-words");click("pick21");click("play");assert.equal(getState().mode,"match");assert.equal(ids.board.querySelectorAll(".symbol").length,10);
 click("change-words");click("pickall");click("play");assert.equal(ids.board.querySelectorAll(".symbol").length,12);
+// Explicitly check the 10-round mode end to end.
+ids["length"].value="10";clickMode("match");
+const tenTargets=new Set();
+for(let i=0;i<10;i++){let s=getState();assert(!tenTargets.has(s.matchCommon));tenTargets.add(s.matchCommon);findButton("symbol",s.matchCommon).click();next();}
+assert(getState().done);assert.equal(tenTargets.size,10);
+ids["length"].value="all";
 click("change-words");ids["vocab-grid"].querySelectorAll(".vocab-tile")[0].click();click("play");assert.equal(ev("active.length"),30);assert(document.querySelector('[data-mode="match"]').disabled);assert.equal(getState().mode,"listen");
 for(const mode of ["listen","detective"]){
  clickMode(mode);
