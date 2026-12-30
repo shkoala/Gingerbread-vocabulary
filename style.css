@@ -11,8 +11,13 @@ button,select{font:inherit;color:inherit}button{cursor:pointer;touch-action:mani
 button:focus-visible,select:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #22735c;outline-offset:3px}
 button:disabled{cursor:default}
 .top{border-top:5px solid #edcd96;background:#35291ec2;box-shadow:0 5px 16px #2b191c38;backdrop-filter:blur(8px)}
-.top-inner{max-width:1380px;margin:auto;display:grid;grid-template-columns:150px 1fr 150px;align-items:center;gap:12px;padding:13px 22px}
-.brand{text-decoration:none;color:#f9e9c6;font-weight:900;font-size:21px;letter-spacing:1px;line-height:1.15}
+.top-inner{max-width:1380px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;padding:8px 22px}
+.brand-actions{display:flex;align-items:center;gap:10px;justify-self:start;min-width:0}
+.brand{display:flex;align-items:center;flex:none;padding:6px 9px;border-radius:12px;background:#fff9ee;border:1px solid #e8d0b1;text-decoration:none;box-shadow:0 2px 0 #c6a581}
+.brand img{display:block;width:158px;max-width:100%;height:auto}
+.more-games{display:inline-flex;align-items:center;justify-content:center;flex:none;min-height:40px;padding:8px 13px;border:1px solid #aebfa3;border-radius:12px;background:#e5efdc;color:#315b43;font-size:14px;font-weight:800;line-height:1.15;text-decoration:none;white-space:nowrap;box-shadow:0 2px 0 #71946f;transition:background .15s,transform .15s}
+.brand:hover{background:#fff}
+.more-games:hover{background:#f1f8e9;transform:translateY(-1px)}
 .title-wrap{display:flex;align-items:center;justify-content:center}
 h1{font-family:Georgia,"Times New Roman",serif;font-size:clamp(28px,3.8vw,46px);font-weight:900;letter-spacing:-.7px;line-height:1.08;margin:0;text-align:center;color:#fff4db;text-shadow:0 3px 4px #2d160e}
 h1 em{font-style:normal;color:#c5e1b5}
@@ -186,3 +191,24 @@ footer a{color:#fff3dc;text-decoration:none}
 .stock-tray .stock-item.packed{opacity:.23}
 .stock-tray .stock-item.packed::after{content:"✓";position:absolute;top:3%;right:5%;color:#32654b;font-weight:900}
 @media(max-width:540px){.shelf-stage{border-radius:8px}.shelf-slot.empty-slot::after{border-width:1px}}
+
+/* Keep SHKOALA branding legible in embedded lessons and narrow screens. */
+@media(max-width:1050px){
+ .top-inner{grid-template-columns:minmax(0,1fr) auto;gap:7px;padding:9px 14px}
+ .title-wrap{grid-column:1/-1;grid-row:2}
+ .top-inner .top-action{grid-column:2;grid-row:1}
+ .title-wrap h1{font-size:clamp(26px,4.2vw,40px)}
+}
+@media(max-width:540px){
+ .top-inner{padding:7px 8px;gap:6px}
+ .brand-actions{gap:6px}
+ .brand{padding:4px 5px;border-radius:8px}
+ .brand img{width:107px}
+ .more-games{font-size:11px;min-height:30px;padding:6px 8px;border-radius:8px}
+ .title-wrap h1{font-size:26px}
+}
+@media(max-width:340px){
+ .brand img{width:88px}
+ .more-games{font-size:10px;padding:5px 6px}
+ .brand-actions{gap:4px}
+}
